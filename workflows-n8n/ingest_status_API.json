@@ -1,0 +1,296 @@
+{
+  "name": "ingest_status_ API",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "your_path_name/status",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a3d0d564-fac2-4a12-adc0-1a974e554846",
+      "name": "start_webhook_status",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        240
+      ],
+      "webhookId": "your webhook ID"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "27603c16-2976-4df8-9f76-dbf4fa02860c",
+              "leftValue": "={{$json.request?.headers?.authorization || $json.request?.headers?.Authorization || $json.headers?.authorization || $json.headers?.Authorization || \"\"}}",
+              "rightValue": "={{\"Bearer \" + $env.INGEST_TOKEN}}",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9263a0ec-1913-4a80-b7be-4386972a42fc",
+      "name": "validate_auth",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -288,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "result = []\n\nfor item in (_items or []):\n    if not item:\n        continue\n\n    j = item.get(\"json\") or {}\n    b = item.get(\"binary\") or {}\n\n    # 1) job_id aus Query holen und bereinigen (entfernt führende '=')\n    raw_job_id = \"\"\n    try:\n        raw_job_id = (j.get(\"query\") or {}).get(\"job_id\", \"\")\n    except Exception:\n        raw_job_id = \"\"\n\n    raw_job_id_str = str(raw_job_id).strip()\n    job_id_clean = raw_job_id_str.lstrip(\"=\")  # entfernt ein oder mehrere '=' am Anfang\n\n    # 2) validieren: muss reine Zahl sein\n    is_valid = job_id_clean.isdigit()\n\n    # 3) Felder für nachfolgende Nodes bereitstellen\n    j[\"job_id_raw\"] = raw_job_id_str\n    j[\"job_id_clean\"] = job_id_clean\n    j[\"job_id_valid\"] = is_valid\n\n    # Optional: für IF/Respond vorbereiten\n    if not is_valid:\n        j[\"ok\"] = False\n        j[\"http_status\"] = 400\n        j[\"error\"] = {\n            \"code\": \"INVALID_JOB_ID\",\n            \"message\": f\"job_id must be numeric, got '{raw_job_id_str}'\"\n        }\n    else:\n        j[\"ok\"] = True\n        j[\"http_status\"] = 200\n\n    # Debug/Marker wie vorher\n    j[\"my_new_field\"] = 1\n\n    result.append({\n        \"json\": j,\n        \"binary\": b\n    })\n\nreturn result\n"
+      },
+      "id": "418af62c-6086-4b88-9b3a-ab14a7dcb4cf",
+      "name": "validate_job_id",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -96,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"found\":false,\"error\":{\"code\":\"UNAUTHORIZED\",\"message\":\"Missing/invalid bearer token\"}}",
+        "options": {}
+      },
+      "id": "5f5f7870-66cd-4830-8888-6c19bb618d2e",
+      "name": "error_responde_401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -112,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {\"found\": false, \"job_id\": $json.job_id, \"error\": $json.error } }}",
+        "options": {}
+      },
+      "id": "6c7810a9-0873-4ec6-9a71-f912cc8d5d2c",
+      "name": "error_respond_400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        128,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "e9de8711-8b18-47ae-8e70-4cbf4c4e2fea",
+              "leftValue": "={{ $json.query?.job_id || '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ef01cf66-2616-45ac-bda1-3c7ee1d30c29",
+      "name": "route_invalid_job_id",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        112,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT job_id, doc_id, collection, status, stage, error_details, created_at, started_at, finished_at\nFROM public.ingest_jobs\nWHERE job_id = $1::int\nLIMIT 1;\n",
+        "options": {
+          "queryReplacement": "={{ $('validate_job_id').item.json.job_id_clean }}"
+        }
+      },
+      "id": "b5dc0682-9c69-4cda-a759-20933c334797",
+      "name": "fetch_pg_job",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        -432,
+        480
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "qnGTivGZQABwo5rf",
+          "name": "your_credential_postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "out=[]\nfor item in _items:\n    j=item.get(\"json\",{}) or {}\n    # Postgres node returns first row fields at top-level json\n    if not j.get(\"job_id\"):\n        out.append({\"json\":{\"http_status\":404,\"found\":False,\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"job_id not found.\"}}})\n        continue\n    out.append({\"json\":{\n        \"http_status\":200,\n        \"found\":True,\n        \"job_id\":j.get(\"job_id\"),\n        \"doc_id\":j.get(\"doc_id\"),\n        \"collection\":j.get(\"collection\"),\n        \"status\":j.get(\"status\"),\n        \"stage\":j.get(\"stage\"),\n        \"error\":j.get(\"error_details\"),\n        \"created_at\":j.get(\"created_at\"),\n        \"started_at\":j.get(\"started_at\"),\n        \"finished_at\":j.get(\"finished_at\"),\n    }})\nreturn out\n"
+      },
+      "id": "cd38009f-7ccb-4ca5-b697-7ae763d81e66",
+      "name": "transform_response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -208,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "0c294f54-2496-4c73-861b-a9f3df82a0bb",
+      "name": "respond_status",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Sticky: Ingest Status API (`/webhook_url/status`)\n\n### Zweck\n- Liefert den aktuellen Verarbeitungsstatus eines Ingestion-Jobs (Polling-Endpoint).\n- Client fragt mit `job_id` ab und bekommt `status/stage/timestamps` + ggf. Fehlerdetails (sanitisiert) zurück.\n- Authentifizierung via Bearer Token (`$env.INGEST_TOKEN`).",
+        "height": 304,
+        "width": 480,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1040,
+        208
+      ],
+      "typeVersion": 1,
+      "id": "24e67a51-9ee2-4d53-91bd-88a4f2dad4cc",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "start_webhook_status": {
+      "main": [
+        [
+          {
+            "node": "validate_auth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "validate_auth": {
+      "main": [
+        [
+          {
+            "node": "validate_job_id",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "error_responde_401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "validate_job_id": {
+      "main": [
+        [
+          {
+            "node": "route_invalid_job_id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "route_invalid_job_id": {
+      "main": [
+        [
+          {
+            "node": "fetch_pg_job",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "error_respond_400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "fetch_pg_job": {
+      "main": [
+        [
+          {
+            "node": "transform_response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "transform_response": {
+      "main": [
+        [
+          {
+            "node": "respond_status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "ec3e7732-213b-4825-8b98-6a993fedb462",
+  "meta": {
+    "instanceId": "d055fcd0bd638bd35e233100e7b90f691272350748a096225e5789ee564bbba1"
+  },
+  "id": "fndn2IqpmVkAI12u",
+  "tags": []
+}

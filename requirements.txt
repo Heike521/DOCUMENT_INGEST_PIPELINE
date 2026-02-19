@@ -1,0 +1,7 @@
+customtkinter
+requests
+psycopg2-binary
+tkinterdnd2
+pydantic
+pydantic-settings
+python-dotenv

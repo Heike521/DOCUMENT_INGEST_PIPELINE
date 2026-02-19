@@ -1,0 +1,1215 @@
+{
+  "name": "subflow_worker_prozessor",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1360,
+        256
+      ],
+      "id": "7d13a7e0-9668-43cd-ac29-9fa97c379b39",
+      "name": "start"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "39cb4543-59cc-44c4-9a78-2f10eda8633a",
+              "leftValue": "={{ $('start').item.json.job_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -1008,
+        256
+      ],
+      "id": "74b0181b-f935-4302-b3bb-b6368dfa1d0d",
+      "name": "has_job"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "file",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -80,
+        64
+      ],
+      "id": "b639f445-aa60-4759-b4da-a09ee2a1ea5d",
+      "name": "fetch_extract_pdf"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "file",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -80,
+        224
+      ],
+      "id": "dabad7d2-9394-44e1-924c-85c7bec35889",
+      "name": "fetch_extract_xlsx"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "8eeb8943-9af3-4d54-8986-003c7b150e19",
+                    "leftValue": "={{ $('claim_jobs').all()[0].json.mime }}",
+                    "rightValue": "application/pdf",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "61794c89-49df-468f-ae42-3d63100c09ce",
+                    "leftValue": "={{ $('claim_jobs').all()[0].json.mime }}",
+                    "rightValue": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "68b21b82-b479-457e-9907-f8a511b2be82",
+                    "leftValue": "={{ $('claim_jobs').all()[0].json.mime }}",
+                    "rightValue": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -288,
+        208
+      ],
+      "id": "5ceabfd0-1dd1-441c-bbd3-2c7597e588f1",
+      "name": "validate_switch_filetype"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "result = []\nfor item in _items:\n    j = item.get(\"json\", {})\n    \n    # Speichere ALLE Felder, die später gebraucht werden\n    result.append({\n        \"json\": {\n            \"input_chunks\": j.get(\"input_chunks\", j.get(\"chunks\", [])),\n            \"doc_id\": j.get(\"doc_id\"),\n            \"job_id\": j.get(\"job_id\"),\n            \"collection\": j.get(\"collection\"),\n            \"s3_key\": j.get(\"s3_key\"),\n            \"filename\": j.get(\"filename\"),\n            \"mime\": j.get(\"mime\"),\n            \"chunks\": j.get(\"input_chunks\", j.get(\"chunks\", [])),\n            \"excerpts\": j.get(\"excerpts\", []),\n            \"chunk_count\": j.get(\"chunk_count\", 0)\n        },\n        \"binary\": item.get(\"binary\", {})\n    })\n\nreturn result"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        304,
+        224
+      ],
+      "id": "01e0236b-a8be-48ed-82aa-c34e0ba9029e",
+      "name": "prepare_for_embedding"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "result = []\n\nCHUNK_SIZE = 400\nOVERLAP = 50\nEXCERPT_LEN = 350  # DSGVO-freundlicher Text-Snippet\n\nfor item in _items:\n    j = item.get(\"json\", {})\n    full_text = (j.get(\"full_text\") or j.get(\"text\") or j.get(\"content\") or \"\").strip()\n\n    chunks = []\n    i = 0\n    while full_text and i < len(full_text):\n        chunks.append(full_text[i:i+CHUNK_SIZE])\n        if i + CHUNK_SIZE >= len(full_text):\n            break\n        i = max(0, i + CHUNK_SIZE - OVERLAP)\n\n    j[\"chunks\"] = chunks\n    j[\"chunk_count\"] = len(chunks)\n    # optional: excerpts parallel (statt Volltext in Qdrant Payload)\n    j[\"excerpts\"] = [c[:EXCERPT_LEN] for c in chunks]\n\n    result.append({\"json\": j, \"binary\": item.get(\"binary\", {})})\n\nreturn result\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        64
+      ],
+      "id": "22f2b7e0-31d3-4aff-a35a-eace02db68aa",
+      "name": "transform_and_chunk_pdf"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "result = []\n\nCHUNK_SIZE = 400\nOVERLAP = 50\nEXCERPT_LEN = 350  # DSGVO-freundlicher Text-Snippet\n\nIGNORE_KEYS = {\"chunks\", \"chunk_count\", \"excerpts\", \"input_chunks\", \"error\", \"full_text\"}\n\ndef normalize_value(v):\n    if v is None:\n        return \"\"\n    return str(v).strip()\n\ndef build_full_text_from_row(row: dict) -> str:\n    parts = []\n    for k, v in row.items():\n        if k in IGNORE_KEYS:\n            continue\n        sv = normalize_value(v)\n        if sv == \"\":\n            continue\n        parts.append(f\"{k}: {sv}\")\n    return \"\\n\".join(parts).strip()\n\nfor item in _items:\n    j = item.get(\"json\", {}) or {}\n\n    # XLSX: full_text aus Spaltenfeldern bauen (dein Sheet-Row-JSON)\n    full_text = build_full_text_from_row(j)\n\n    chunks = []\n    i = 0\n    while full_text and i < len(full_text):\n        chunks.append(full_text[i:i+CHUNK_SIZE])\n        if i + CHUNK_SIZE >= len(full_text):\n            break\n        i = max(0, i + CHUNK_SIZE - OVERLAP)\n\n    j[\"full_text\"] = full_text\n    j[\"chunks\"] = chunks\n    j[\"chunk_count\"] = len(chunks)\n    j[\"excerpts\"] = [c[:EXCERPT_LEN] for c in chunks]\n\n    result.append({\"json\": j, \"binary\": item.get(\"binary\", {})})\n\nreturn result\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        224
+      ],
+      "id": "1bddb4d3-c439-4d6e-a430-06dd6d6aedd7",
+      "name": "transform_and_chunk_xlsx"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "result = []\n\nCHUNK_SIZE = 400\nOVERLAP = 50\nEXCERPT_LEN = 350  # DSGVO-freundlicher Text-Snippet\n\nfor item in _items:\n    j = item.get(\"json\", {}) or {}\n\n    # DOCX: Text kommt typischerweise als \"text\" oder \"content\" rein\n    full_text = (j.get(\"full_text\") or j.get(\"text\") or j.get(\"content\") or \"\").strip()\n\n    chunks = []\n    i = 0\n    while full_text and i < len(full_text):\n        chunks.append(full_text[i:i+CHUNK_SIZE])\n        if i + CHUNK_SIZE >= len(full_text):\n            break\n        i = max(0, i + CHUNK_SIZE - OVERLAP)\n\n    j[\"chunks\"] = chunks\n    j[\"chunk_count\"] = len(chunks)\n    j[\"excerpts\"] = [c[:EXCERPT_LEN] for c in chunks]\n\n    result.append({\"json\": j, \"binary\": item.get(\"binary\", {})})\n\nreturn result\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        384
+      ],
+      "id": "f86a0dc7-4eff-4606-ab3b-3af6b4ad5445",
+      "name": "transform_and_chunks_docx"
+    },
+    {
+      "parameters": {
+        "operation": "xml",
+        "binaryPropertyName": "file",
+        "destinationKey": "text",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -80,
+        384
+      ],
+      "id": "b75a1a70-9faf-4f34-8224-f3930f1ea27f",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ff5090a8-fda9-4e7a-aab9-1fb8c59a2a45",
+              "leftValue": "={{ !!$binary.file }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -512,
+        240
+      ],
+      "id": "c6e9f1b3-1231-4476-b430-3db9ff2b6c30",
+      "name": "validate_s3_ok"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "064764f9-c67e-44cb-9e23-2ea81a6a3f95",
+              "name": "input_chunks",
+              "value": "={{ $json.input_chunks }}",
+              "type": "array"
+            },
+            {
+              "id": "408d537c-a584-4501-9987-e68c69c96241",
+              "name": "chunks",
+              "value": "={{ $json.chunks }}",
+              "type": "array"
+            },
+            {
+              "id": "d97629d8-7c08-496b-8b9a-56fac904004d",
+              "name": "excerpts",
+              "value": "={{ $json.excerpts }}",
+              "type": "array"
+            },
+            {
+              "id": "0cec80a7-3804-4286-8352-4ab5481d2890",
+              "name": "chunk_count",
+              "value": "={{ $json.chunk_count }}",
+              "type": "number"
+            },
+            {
+              "id": "c05eda86-98b0-40c2-bd48-a2472b983415",
+              "name": "s3_key",
+              "value": "={{ $('fetch_s3_download').item.json.s3_key }}",
+              "type": "string"
+            },
+            {
+              "id": "77867bac-3336-4107-80cd-07600aa84716",
+              "name": "filename",
+              "value": "={{ $('fetch_s3_download').item.json.filename }}",
+              "type": "string"
+            },
+            {
+              "id": "130e203b-a90a-46f8-8e18-a238c988c487",
+              "name": "mime",
+              "value": "={{ $('fetch_s3_download').item.json.mime }}",
+              "type": "string"
+            },
+            {
+              "id": "adb17d7d-4555-491a-b27d-531ef4760752",
+              "name": "doc_id",
+              "value": "={{ $('fetch_s3_download').item.json.doc_id }}",
+              "type": "string"
+            },
+            {
+              "id": "83ef2461-7320-4076-a0b2-ce56687adea9",
+              "name": "job_id",
+              "value": "={{ $('fetch_s3_download').item.json.job_id }}",
+              "type": "string"
+            },
+            {
+              "id": "cc374d89-dcdd-4729-955b-0776e7ffb978",
+              "name": "collection",
+              "value": "={{ $('fetch_s3_download').item.json.collection }}",
+              "type": "string"
+            },
+            {
+              "id": "e875af74-3f85-4146-ab3a-5095d4d6d777",
+              "name": "sha256",
+              "value": "={{ $('fetch_s3_download').item.json.sha256 }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1344,
+        736
+      ],
+      "id": "0fce03ae-a012-4e1b-a5f0-efad33e7b81c",
+      "name": "edit_chuncks"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "result = []\n\n# EXTREM konservativ, damit 512-token-limit praktisch nicht mehr gerissen wird\nMAX_CHARS = 450\nMAX_WORDS = 180\nEXCERPT_LEN = 350\n\ndef split_hard(text: str):\n    text = (text or \"\").strip()\n    if not text:\n        return []\n\n    words = text.split()\n    out = []\n    buf = []\n    buf_chars = 0\n\n    for w in words:\n        if not w:\n            continue\n\n        # Falls ein \"Wort\" selbst riesig ist -> hart schneiden\n        if len(w) > MAX_CHARS:\n            # flush buffer\n            if buf:\n                out.append(\" \".join(buf).strip())\n                buf = []\n                buf_chars = 0\n            for i in range(0, len(w), MAX_CHARS):\n                part = w[i:i+MAX_CHARS].strip()\n                if part:\n                    out.append(part)\n            continue\n\n        # Wenn Buffer voll -> raus damit\n        next_chars = buf_chars + len(w) + (1 if buf else 0)\n        if len(buf) >= MAX_WORDS or next_chars > MAX_CHARS:\n            out.append(\" \".join(buf).strip())\n            buf = [w]\n            buf_chars = len(w)\n        else:\n            buf.append(w)\n            buf_chars = next_chars\n\n    if buf:\n        out.append(\" \".join(buf).strip())\n\n    # final safety: wirklich *jedes* element <= MAX_CHARS\n    final = []\n    for s in out:\n        s = (s or \"\").strip()\n        if not s:\n            continue\n        if len(s) <= MAX_CHARS:\n            final.append(s)\n        else:\n            for i in range(0, len(s), MAX_CHARS):\n                part = s[i:i+MAX_CHARS].strip()\n                if part:\n                    final.append(part)\n\n    return final\n\nfor item in _items:\n    j = item.get(\"json\", {}) or {}\n\n    src = j.get(\"input_chunks\")\n    if not isinstance(src, list) or len(src) == 0:\n        src = j.get(\"chunks\")\n    if not isinstance(src, list):\n        src = []\n\n    safe = []\n    for c in src:\n        safe.extend(split_hard(str(c)))\n\n    j[\"input_chunks\"] = safe           # <- DAS geht an Embeddings\n    j[\"chunks\"] = safe                 # optional konsistent halten\n    j[\"chunk_count\"] = len(safe)\n    j[\"excerpts\"] = [c[:EXCERPT_LEN] for c in safe]\n\n    result.append({\"json\": j, \"binary\": item.get(\"binary\", {})})\n\nreturn result\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1184,
+        736
+      ],
+      "id": "d39ada24-5fd8-4317-ad33-e808c6c28e40",
+      "name": "cap_chunk_length"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "your_embedding_url",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "input",
+              "value": "={{ $json.input_chunks }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -784,
+        736
+      ],
+      "id": "3d255178-93ca-4be6-a6cb-2d587ba5c77f",
+      "name": "transform_embed_local",
+      "retryOnFail": false,
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "your_id",
+          "name": "your_credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "98a9e083-2f25-404b-82c7-b2fd7ccaff37",
+              "leftValue": "={{ $json.__skip_embed === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -992,
+        736
+      ],
+      "id": "311f89d2-3e28-40a8-baf0-a518f81dc5ae",
+      "name": "validate_skip_embed"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "from datetime import datetime, timezone\nimport hashlib\n\nresult = []\n\ndef md5_to_uuid(s: str) -> str:\n    h = hashlib.md5(s.encode(\"utf-8\")).hexdigest()  # 32 hex\n    # UUID-Format 8-4-4-4-12\n    return f\"{h[0:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:32]}\"\n\nfor item in _items:\n    j = item.get(\"json\", {})\n\n    embeddings = j.get(\"embeddings\", []) or []\n    chunks = j.get(\"chunks\", []) or []\n    excerpts = j.get(\"excerpts\", []) or []\n    doc_id = j.get(\"doc_id\")\n    collection = j.get(\"collection\", \"documents\")\n    s3_key = j.get(\"s3_key\")\n    filename = j.get(\"filename\")\n    mime = j.get(\"mime\")\n    job_id = j.get(\"job_id\")\n\n    if not doc_id:\n        raise Exception(\"doc_id fehlt\")\n\n    vector_size = len(embeddings[0]) if embeddings and isinstance(embeddings[0], list) else 0\n\n    points = []\n    n = min(len(chunks), len(embeddings))\n    now = datetime.now(timezone.utc).isoformat()\n\n    for idx in range(n):\n        vec = embeddings[idx]\n        if not isinstance(vec, list) or not vec:\n            continue\n\n        point_id = md5_to_uuid(f\"{doc_id}:{idx}\")  # <- UUID statt int\n\n        points.append({\n            \"id\": point_id,\n            \"vector\": vec,\n            \"payload\": {\n                \"doc_id\": doc_id,\n                \"chunk_index\": idx,\n                \"storage_ref\": s3_key,\n                \"filename\": filename,\n                \"mime\": mime,\n                \"excerpt\": excerpts[idx] if idx < len(excerpts) else \"\",\n                \"created_at\": now\n            }\n        })\n\n    result.append({\n        \"json\": {\n            \"points\": points,\n            \"vector_size\": vector_size,\n            \"collection\": collection,\n            \"doc_id\": doc_id,\n            \"job_id\": job_id,\n            \"embedding_count\": len(embeddings),\n            \"points_count\": len(points),\n            \"chunks_count\": len(chunks)\n        }\n    })\n\nreturn result\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        80,
+        736
+      ],
+      "id": "6bca3bd6-bfa1-4c19-b91e-f9c1030b33d5",
+      "name": "transform_build_points"
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=your db url/{{ $json.collection || 'documents' }}/points",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  points: ($json.points || []).map(p => ({\n    ...p,\n    id: String(p.id)   // wichtig: dein id ist > 2^53, also als String senden\n  }))\n}) }}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -1344,
+        1024
+      ],
+      "id": "2fdd10a2-00aa-4a12-82d2-0cade156f5cb",
+      "name": "persist_qdrant_upsert",
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.ingest_jobs\nSET\n  status = $1,\n  stage = $2,\n  error_details = CASE WHEN $1 = 'error' THEN $3::jsonb ELSE NULL END,\n  finished_at = CASE WHEN $1 IN ('done','error') THEN NOW() ELSE finished_at END,\n  attempts = CASE WHEN $1 = 'queued' THEN attempts + 1 ELSE attempts END,\n  available_at = CASE WHEN $1 = 'queued' THEN NOW() + make_interval(secs => $4) ELSE available_at END\nWHERE job_id = $5::int\nRETURNING job_id, status, stage, attempts, available_at, finished_at;\n",
+        "options": {
+          "queryReplacement": "={{ $json.final_status }},{{ $json.stage || 'qdrant_upsert' }},{{ $json.error_details ? JSON.stringify($json.error_details) : null }},{{ $json.backoff_sec }},{{ Number($json.job_id) }}\n"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -752,
+        1024
+      ],
+      "id": "bfadeb7a-55ff-4326-b916-bae1d587542c",
+      "name": "persist_pg_finalize",
+      "credentials": {
+        "postgres": {
+          "id": "qnGTivGZQABwo5rf",
+          "name": "your_credential_postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "result = []\nfor item in _items:\n    j = item.get(\"json\", {})\n    \n    # Extrahiere embeddings aus API Response\n    embeddings_raw = j.get(\"data\") or []\n    embeddings = [e.get(\"embedding\") for e in embeddings_raw if isinstance(e, dict) and \"embedding\" in e]\n    \n    # ✅ Merge: Alle Felder behalten + Embeddings hinzufügen\n    output = {\n        \"doc_id\": j.get(\"doc_id\"),\n        \"job_id\": j.get(\"job_id\"),\n        \"collection\": j.get(\"collection\", \"documents\"),\n        \"s3_key\": j.get(\"s3_key\"),\n        \"filename\": j.get(\"filename\"),\n        \"mime\": j.get(\"mime\"),\n        \"chunks\": j.get(\"chunks\", []),\n        \"excerpts\": j.get(\"excerpts\", []),\n        \"embeddings\": embeddings\n    }\n    \n    result.append({\"json\": output})\n\nreturn result"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        736
+      ],
+      "id": "b8750799-0483-4662-96cc-0a159554c016",
+      "name": "merge_embedding_response"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C09V99X7BG9",
+          "mode": "list",
+          "cachedResultName": "infos_von_workflows"
+        },
+        "text": "=Dokument: {{ $json.job_id }} erfolgreich auf Datenbank postgres/qadrant hochgeladen/geupdatet.\nFalls weiter Dokumente nötig sind bitte Vorgang wiederholen.",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.4,
+      "position": [
+        -560,
+        1024
+      ],
+      "id": "652fbad4-a758-4582-91e1-bd7beb9ce61b",
+      "name": "message_job_done",
+      "webhookId": "your webhookID",
+      "credentials": {
+        "slackApi": {
+          "id": "C0JO4EIgalFkpdUt",
+          "name": "your_credential_slack"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "import math\nimport json\n\nMAX_ATTEMPTS = 5  # kann auch per ENV gesetzt werden; hier bewusst konstant für 2.5.7\n\ndef mk_error(code, message, stage, retryable, hint):\n    return {\"code\": code, \"message\": message, \"stage\": stage, \"retryable\": retryable, \"hint\": hint}\n\nout = []\nfor item in _items:\n    j = item.get(\"json\", {}) or {}\n\n    attempts = int(j.get(\"attempts\") or 0)\n    stage = j.get(\"stage\") or None\n    err = j.get(\"error_details\")\n\n    # Wenn Qdrant Call fehlschlug (HTTP >= 400)\n    status = j.get(\"statusCode\")\n    if not err and status and int(status) >= 400:\n        err = mk_error(\n            \"QDRANT_UPSERT_FAILED\",\n            j.get(\"message\", f\"Qdrant HTTP {status}\"),\n            \"80_qdrant_upsert\",\n            True,\n            \"Verify collection exists, vector size matches, Qdrant reachable.\"\n        )\n        stage = \"80_qdrant_upsert\"\n\n    # Wenn kein error_details und Qdrant ok -> done\n    final_status = \"done\" if not err else \"error\"\n\n    # Retry-Entscheidung (ohne extra Nodes): retryable + attempts < MAX_ATTEMPTS\n    retryable = bool(err.get(\"retryable\")) if isinstance(err, dict) else False\n    should_retry = retryable and (attempts < MAX_ATTEMPTS)\n\n    # Backoff Sekunden: 2^attempts (cap bei 120s)\n    backoff_sec = min(120, int(math.pow(2, attempts)))\n\n    out.append({\"json\": {\n        \"job_id\": j.get(\"job_id\"),\n        \"attempts\": attempts,\n        \"stage\": stage,\n        \"final_status\": (\"queued\" if should_retry else final_status),\n        \"backoff_sec\": backoff_sec if should_retry else 0,\n        \"error_details\": err if err else None\n    }})\nreturn out\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -944,
+        1024
+      ],
+      "id": "81a51f6f-22f3-41d9-b451-130750ad223d",
+      "name": "normalize_result"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH candidate AS (\n  SELECT j.job_id\n  FROM public.ingest_jobs j\n  WHERE j.status = 'queued'\n    AND COALESCE(j.available_at, NOW()) <= NOW()\n    AND (\n      NULLIF($1, '') IS NULL\n      OR j.job_id = CASE\n          WHEN $1 ~ '^[0-9]+$' THEN $1::int\n          ELSE NULL\n        END\n    )\n  ORDER BY j.created_at ASC\n  FOR UPDATE SKIP LOCKED\n  LIMIT 1\n)\nUPDATE public.ingest_jobs u\nSET status = 'processing',\n    started_at = NOW(),\n    stage = '20_claim_job'\nFROM candidate\nWHERE u.job_id = candidate.job_id\nRETURNING\n  u.job_id, u.doc_id, u.collection, u.s3_key, u.filename, u.mime, u.sha256,\n  u.error_code, u.error_message, u.available_at;\n",
+        "options": {
+          "queryReplacement": "={{ $json.job_id || ''}}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -1184,
+        256
+      ],
+      "id": "83d9d89a-a529-48d2-b1db-5269e9649fbe",
+      "name": "claim_jobs",
+      "alwaysOutputData": false,
+      "credentials": {
+        "postgres": {
+          "id": "your postgres id",
+          "name": "your_credential_postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "bucketName": "your_buket_name",
+        "fileKey": "={{ $json.s3_key }}",
+        "binaryPropertyName": "file"
+      },
+      "type": "n8n-nodes-base.s3",
+      "typeVersion": 1,
+      "position": [
+        -752,
+        240
+      ],
+      "id": "171757a2-e15e-4f90-97df-d851e11a9850",
+      "name": "fetch_s3_download",
+      "credentials": {
+        "s3": {
+          "id": "your s3_ID",
+          "name": "your_credential_S3"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0191df5c-ac53-4abd-9210-444ba8399b3a",
+              "name": "points",
+              "value": "={{ $json.points }}",
+              "type": "array"
+            },
+            {
+              "id": "6d06a470-208d-45f4-9fef-66329cde9112",
+              "name": "=embedding_count",
+              "value": "={{ $json.embedding_count }}",
+              "type": "number"
+            },
+            {
+              "id": "e3759445-8fc3-4e3a-a86c-24b34d35fd61",
+              "name": "chunk_count",
+              "value": "={{ $json.chunks_count }}",
+              "type": "number"
+            },
+            {
+              "id": "e9cc8cb2-745f-4fa7-80a2-14bd5c1b9a94",
+              "name": "s3_key",
+              "value": "={{ $('edit_chuncks').item.json.s3_key }}",
+              "type": "string"
+            },
+            {
+              "id": "0a0962dc-735b-46e2-a6c5-549476e2e94a",
+              "name": "filename",
+              "value": "={{ $('edit_chuncks').item.json.filename }}",
+              "type": "string"
+            },
+            {
+              "id": "5fe99bdb-6aad-4237-a1b6-f105a7def01e",
+              "name": "mime",
+              "value": "={{ $('edit_chuncks').item.json.mime }}",
+              "type": "string"
+            },
+            {
+              "id": "312bd1ec-64ca-477f-9690-062f584dc195",
+              "name": "doc_id",
+              "value": "={{ $json.doc_id }}",
+              "type": "string"
+            },
+            {
+              "id": "afb72856-0101-48c0-9bc1-fc1e9ead2770",
+              "name": "job_id",
+              "value": "={{ $json.job_id }}",
+              "type": "string"
+            },
+            {
+              "id": "29906682-37c3-4f50-b462-817a43474dd3",
+              "name": "collection",
+              "value": "={{ $json.collection }}",
+              "type": "string"
+            },
+            {
+              "id": "3074efa2-2eab-4e3c-8cd3-781b57f4ebc1",
+              "name": "sha256",
+              "value": "={{ $('edit_chuncks').item.json.sha256 }}",
+              "type": "string"
+            },
+            {
+              "id": "1b51b186-2d34-4f4f-89fc-272f83d05291",
+              "name": "vector_size",
+              "value": "={{ $json.vector_size }}",
+              "type": "number"
+            },
+            {
+              "id": "38dab1bb-dee3-4b83-841d-9dc758c28873",
+              "name": "points_count",
+              "value": "={{ $json.points_count }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        272,
+        736
+      ],
+      "id": "817eaf87-245d-40bc-90e7-ee14b435705f",
+      "name": "edit_data"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b95d1603-5760-4416-bee0-4ac9b18b8293",
+              "name": "embeddings",
+              "value": "={{ $json.embeddings }}",
+              "type": "array"
+            },
+            {
+              "id": "62ff4e1c-2c22-4f4c-a16b-f38ce02e0ca7",
+              "name": "input_chunks",
+              "value": "={{ $('validate_skip_embed').item.json.input_chunks }}",
+              "type": "array"
+            },
+            {
+              "id": "d0aed7ae-35ac-47de-8e88-c2c07e43effb",
+              "name": "chunks",
+              "value": "={{ $('validate_skip_embed').item.json.chunks }}",
+              "type": "array"
+            },
+            {
+              "id": "1278ecbf-adb0-4784-bf4a-177b2c1492c1",
+              "name": "excerpts",
+              "value": "={{ $('validate_skip_embed').item.json.excerpts }}",
+              "type": "array"
+            },
+            {
+              "id": "ca56cd18-275b-40cd-bddd-d66c1dafc4c3",
+              "name": "s3_key",
+              "value": "={{ $('validate_skip_embed').item.json.s3_key }}",
+              "type": "string"
+            },
+            {
+              "id": "693f13bc-2ae7-483c-8ef7-7d0e9a3aae47",
+              "name": "filename",
+              "value": "={{ $('validate_skip_embed').item.json.filename }}",
+              "type": "string"
+            },
+            {
+              "id": "d4d2e567-14c6-421a-81dd-161bf9f51af5",
+              "name": "mime",
+              "value": "={{ $('validate_skip_embed').item.json.mime }}",
+              "type": "string"
+            },
+            {
+              "id": "99bcc8f4-96ad-4452-a5dd-4f60e3952169",
+              "name": "doc_id",
+              "value": "={{ $('validate_skip_embed').item.json.doc_id }}",
+              "type": "string"
+            },
+            {
+              "id": "dc2c60f2-d80d-4e5b-9140-391981f8afb5",
+              "name": "job_id",
+              "value": "={{ $('validate_skip_embed').item.json.job_id }}",
+              "type": "string"
+            },
+            {
+              "id": "840254d4-f16b-4ccb-a095-d2160d6acce9",
+              "name": "collection",
+              "value": "={{ $('validate_skip_embed').item.json.collection }}",
+              "type": "string"
+            },
+            {
+              "id": "72d4303b-86c1-47a8-aaf3-9a16d368857d",
+              "name": "sha256",
+              "value": "={{ $('validate_skip_embed').item.json.sha256 }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -112,
+        736
+      ],
+      "id": "df2caafd-848d-4ba8-aea3-0f228f2dd8be",
+      "name": "edit_points"
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch",
+        "useDataOfInput": 2
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -1136,
+        1024
+      ],
+      "id": "c8799a33-08e8-4cf5-a515-1bcfe5c07e7b",
+      "name": "merge_output_data"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "e8ee32e9-1418-448f-ad18-d1b024286c5e",
+              "leftValue": "={{ $json.__skip_qdrant === true || $json.__final_status === 'error' || !!$json.__error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -368,
+        736
+      ],
+      "id": "3d8a9296-152b-4ded-811e-f39f2081b28c",
+      "name": "if_no_error"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C09V99X7BG9",
+          "mode": "list",
+          "cachedResultName": "infos_von_workflows"
+        },
+        "text": "=Fehler im Workflow bitte prüfen:\n{{ $now }}\nWorkflow_ID: {{ $workflow.id }}\nWorkflow_Name: {{ $workflow.name }}\n",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.4,
+      "position": [
+        -464,
+        544
+      ],
+      "id": "a50c6628-3ddd-4c02-80ad-6e0e98259d74",
+      "name": "error_messages",
+      "webhookId": "your webhookID",
+      "credentials": {
+        "slackApi": {
+          "id": "your slack ID",
+          "name": "your_credential_slack"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "##  subflow_worker_prozessor — Worker (Claim → Extract → Embed → Upsert → Finalize)\n\n### Zweck\n- Worker-Subflow für asynchrone Ingestion: zieht (claim) einen `queued` Job aus Postgres (SKIP LOCKED), lädt Datei aus S3, extrahiert Inhalt (PDF/XLSX/DOCX), chunked & begrenzt Chunk-Länge, ruft lokalen Embedding-Endpunkt, baut Qdrant-Points, upsertet in Qdrant, finalisiert Status in Postgres.",
+        "height": 544,
+        "width": 256,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1744,
+        304
+      ],
+      "typeVersion": 1,
+      "id": "95bc264e-d6aa-4a9d-a41c-3f3d9f7e9c90",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "start": {
+      "main": [
+        [
+          {
+            "node": "claim_jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "has_job": {
+      "main": [
+        [
+          {
+            "node": "fetch_s3_download",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "error_messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "fetch_extract_pdf": {
+      "main": [
+        [
+          {
+            "node": "transform_and_chunk_pdf",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "fetch_extract_xlsx": {
+      "main": [
+        [
+          {
+            "node": "transform_and_chunk_xlsx",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "validate_switch_filetype": {
+      "main": [
+        [
+          {
+            "node": "fetch_extract_pdf",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "fetch_extract_xlsx",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "prepare_for_embedding": {
+      "main": [
+        [
+          {
+            "node": "edit_chuncks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "transform_and_chunk_pdf": {
+      "main": [
+        [
+          {
+            "node": "prepare_for_embedding",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "transform_and_chunk_xlsx": {
+      "main": [
+        [
+          {
+            "node": "prepare_for_embedding",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "transform_and_chunks_docx": {
+      "main": [
+        [
+          {
+            "node": "prepare_for_embedding",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "transform_and_chunks_docx",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "validate_s3_ok": {
+      "main": [
+        [
+          {
+            "node": "validate_switch_filetype",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "error_messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "edit_chuncks": {
+      "main": [
+        [
+          {
+            "node": "cap_chunk_length",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "cap_chunk_length": {
+      "main": [
+        [
+          {
+            "node": "validate_skip_embed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "transform_embed_local": {
+      "main": [
+        [
+          {
+            "node": "merge_embedding_response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "validate_skip_embed": {
+      "main": [
+        [
+          {
+            "node": "error_messages",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "transform_embed_local",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "transform_build_points": {
+      "main": [
+        [
+          {
+            "node": "edit_data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "persist_qdrant_upsert": {
+      "main": [
+        [
+          {
+            "node": "merge_output_data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "persist_pg_finalize": {
+      "main": [
+        [
+          {
+            "node": "message_job_done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "merge_embedding_response": {
+      "main": [
+        [
+          {
+            "node": "if_no_error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "normalize_result": {
+      "main": [
+        [
+          {
+            "node": "persist_pg_finalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "claim_jobs": {
+      "main": [
+        [
+          {
+            "node": "has_job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "fetch_s3_download": {
+      "main": [
+        [
+          {
+            "node": "validate_s3_ok",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "error_messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "edit_data": {
+      "main": [
+        [
+          {
+            "node": "persist_qdrant_upsert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "merge_output_data",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "edit_points": {
+      "main": [
+        [
+          {
+            "node": "transform_build_points",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "merge_output_data": {
+      "main": [
+        [
+          {
+            "node": "normalize_result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "if_no_error": {
+      "main": [
+        [
+          {
+            "node": "error_messages",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "edit_points",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "5413a152-4567-4955-a8e2-a06ac9c218ae",
+  "meta": {
+    "instanceId": "d055fcd0bd638bd35e233100e7b90f691272350748a096225e5789ee564bbba1"
+  },
+  "id": "6fCPFkz6iKR14S6k",
+  "tags": []
+}

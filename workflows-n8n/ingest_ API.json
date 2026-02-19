@@ -1,0 +1,513 @@
+{
+  "name": "ingest_ API",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "your_path_name",
+        "responseMode": "responseNode",
+        "options": {
+          "binaryPropertyName": "file"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -192,
+        144
+      ],
+      "id": "d3ca7e14-7d6d-4ed4-a4b8-79db4fb3eeb2",
+      "name": "start_webhook_ingest",
+      "webhookId": "your webhook ID"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "import os\n\nALLOWED_MIME = {\n    \"application/pdf\",\n    \"application/vnd.openxmlformats-officedocument.wordprocessingml.document\",\n    \"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\",\n    \"application/msword\",\n    \"application/vnd.ms-excel\",\n}\n\n# Endungen als Fallback, wenn mimeType \"application/octet-stream\" ist.\nALLOWED_EXT = {\".pdf\", \".docx\", \".xlsx\", \".doc\", \".xls\"}  \n\nMAX_BYTES = int(os.environ.get(\"INGEST_MAX_BYTES\", \"30000000\"))\n\ndef _parse_size_to_bytes(size_value):\n    \"\"\"\n    Konvertiert fileSize (z. B. '129 kB') robust nach Bytes.\n    \"\"\"\n    if size_value is None:\n        return None\n    if isinstance(size_value, (int, float)):\n        return int(size_value)\n    if not isinstance(size_value, str):\n        return None\n\n    raw = size_value.strip()\n    if not raw:\n        return None\n\n    raw = raw.replace(\",\", \".\")\n    parts = raw.split()\n\n    if len(parts) == 1:\n        try:\n            return int(float(parts[0]))\n        except ValueError:\n            return None\n\n    number_str = parts[0]\n    unit = parts[1].lower()\n\n    try:\n        number = float(number_str)\n    except ValueError:\n        return None\n\n    multipliers = {\n        \"b\": 1,\n        \"kb\": 1000,\n        \"mb\": 1000 ** 2,\n        \"gb\": 1000 ** 3,\n        \"kib\": 1024,\n        \"mib\": 1024 ** 2,\n        \"gib\": 1024 ** 3,\n    }\n\n    factor = multipliers.get(unit)\n    if factor is None:\n        return None\n\n    return int(number * factor)\n\n\nresult = []\n\nfor item in _items:\n    j = item.get(\"json\", {}) or {}\n\n    if j.get(\"status\") in (401, 413, 415):\n        result.append(item)\n        continue\n\n    b = item.get(\"binary\") or {}\n\n    if not b:\n        result.append({\"json\": {\"error\": \"no_file_uploaded\", \"status\": 400}})\n        continue\n\n    bin_key = list(b.keys())[0]\n    f = b[bin_key]\n\n    mime = (f.get(\"mimeType\") or \"\").strip()\n    file_name = (f.get(\"fileName\") or \"\").strip()  # [ÄNDERUNG]\n\n    size_raw = f.get(\"fileSize\")\n    size_bytes = _parse_size_to_bytes(size_raw)\n\n    if size_bytes is None:\n        result.append({\n            \"json\": {\n                \"error\": \"invalid_file_size\",\n                \"status\": 400,\n                \"file_size_raw\": size_raw,\n            },\n            \"binary\": b,\n        })\n        continue\n\n    if size_bytes <= 0 or size_bytes > MAX_BYTES:\n        result.append({\n            \"json\": {\"error\": \"payload_too_large\", \"status\": 413},\n            \"binary\": b,\n        })\n        continue\n\n    # Wenn octet-stream, dann Endung pruefen.                 \n    if mime not in ALLOWED_MIME:  \n        ext = os.path.splitext(file_name.lower())[1] if file_name else \"\"  \n\n        if mime == \"application/octet-stream\" and ext in ALLOWED_EXT:\n            # Fallback akzeptieren, binary weiterreichen\n            result.append(item)\n            continue\n\n        result.append({\n            \"json\": {\n                \"error\": \"unsupported_media_type\",\n                \"status\": 415,\n                \"mime\": mime,\n                \"file_name\": file_name,  \n            },\n            \"binary\": b,\n        })\n        continue\n\n    result.append(item)\n\nreturn result\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        576,
+        144
+      ],
+      "id": "fd46a619-8594-438c-b7b0-421652efebb9",
+      "name": "validate_filetype"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"accepted\": true,\n  \"job_id\": \"={{ $('edit_job_id').item.json.job_id }}\",\n  \"doc_id\": \"={{ $('set_file_info').item.json.doc_id }}\",\n  \"collection\": \"={{ $('set_file_info').item.json.collection }}\",\n  \"sha256\": \"={{ $('set_file_info').item.json.sha256 }}\",\n  \"status\": \"queued\",\n  \"next\": {\n    \"status_url\": \"={{ $env.STATUS_URL || ($env.N8N_BASE_URL ? ($env.N8N_BASE_URL + '/webhook/datapipeline/status') : '/webhook/datapipeline/status') }}\",\n    \"poll_after_ms\": 1500\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -192,
+        592
+      ],
+      "id": "bf736a77-9b93-4129-b081-ec9b9629f93a",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO public.ingest_jobs\n  (doc_id, collection, s3_key, filename, mime, sha256, status, created_at)\nVALUES\n  ($1::uuid, $2, $3, $4, $5, $6, 'queued', NOW())\nRETURNING job_id;",
+        "options": {
+          "queryReplacement": "={{ $('set_file_info').item.json.doc_id }},{{ $('set_file_info').item.json.collection }},{{ $('set_file_info').item.json.s3_key }},{{ $('set_file_info').item.json.save_filename }},{{ $('set_file_info').item.json.mime }},{{ $('set_file_info').item.json.sha256 }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        432,
+        384
+      ],
+      "id": "b54cdabd-02a9-4661-9831-6c70dcc165b3",
+      "name": "ingest_jobs",
+      "retryOnFail": false,
+      "credentials": {
+        "postgres": {
+          "id": "qnGTivGZQABwo5rf",
+          "name": "your_credential_postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "36b9d3bd-532d-4c9f-89c1-feb40282a6d2",
+              "leftValue": "={{$json.request?.headers?.authorization || $json.request?.headers?.Authorization || $json.headers?.authorization || $json.headers?.Authorization || \"\"}}",
+              "rightValue": "={{\"Bearer \" + $env.INGEST_TOKEN}}",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        16,
+        144
+      ],
+      "id": "bd803dbe-3703-41df-aee0-9b42d41abfcc",
+      "name": "validate_auth"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "result = []\n\nfor item in _items:\n    b = item.get(\"binary\") or {}\n\n    # Zweck:\n    # - Wenn file bereits existiert, nichts aendern.\n    if \"file\" in b:\n        result.append(item)\n        continue\n\n    # Zweck:\n    # - Wenn file0 existiert, nach file umbenennen.\n    # Input:\n    # - b[\"file0\"] (n8n Binary Objekt)\n    # Output:\n    # - b[\"file\"] (gleiches Objekt), b[\"file0\"] entfernt\n    if \"file0\" in b:\n        b[\"file\"] = b[\"file0\"]\n        del b[\"file0\"]\n\n        result.append({\n            \"json\": item.get(\"json\") or {},\n            \"binary\": b,\n        })\n        continue\n\n    # Zweck:\n    # - Wenn weder file noch file0 vorhanden, unveraendert durchreichen.\n    result.append(item)\n\nreturn result\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        144
+      ],
+      "id": "5bff92c3-8460-4b8b-8273-03a2eca245db",
+      "name": "normalize_file"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"found\": false, \"error\": {\"code\":\"UNAUTHORIZED\",\"message\":\"Missing/invalid bearer token\"}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        0
+      ],
+      "id": "9325c4be-ee9c-4dbc-92cf-eb9ed00b74d0",
+      "name": "error_respond_401"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ee91b1cb-036e-4656-92da-a281f712a77a",
+              "name": "collection",
+              "value": "={{ $json.body['body[collection]'] }}",
+              "type": "string"
+            },
+            {
+              "id": "9b353719-d085-4f8d-9bf7-43afcb9d6d93",
+              "name": "received_at",
+              "value": "={{$now}}",
+              "type": "string"
+            },
+            {
+              "id": "8c104c06-87cd-406a-8637-38b5f10d1445",
+              "name": "external_job_id",
+              "value": "={{ $json.body['body[job_id]'] }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        144
+      ],
+      "id": "c19b3145-1bc7-4479-b7a5-5a2d56c37235",
+      "name": "set_init",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0a8c189e-1d68-4591-8ce9-f2fd7f6d0993",
+              "name": "save_filename",
+              "value": "={{ String($binary.file.fileName || '')\n    .replace(/\\s+/g, '')\n    .replace(/^\\/+/, '')\n}}",
+              "type": "string"
+            },
+            {
+              "id": "d10dc3ac-a71b-4d90-8c30-e9035311ef38",
+              "name": "mime",
+              "value": "={{$binary.file.mimeType}}",
+              "type": "string"
+            },
+            {
+              "id": "6311f20f-1d1a-4db6-a29e-ad1c9b499bed",
+              "name": "size_bytes",
+              "value": "={{$binary.file.fileSize}}",
+              "type": "string"
+            },
+            {
+              "id": "ed9abc9e-0aee-488c-8577-e89316054c78",
+              "name": "sha256",
+              "value": "={{$json.sha256}}",
+              "type": "string"
+            },
+            {
+              "id": "62a9d438-75b6-48ce-a663-8521a7e8b7ab",
+              "name": "doc_id",
+              "value": "={{ $json.doc_id }}",
+              "type": "string"
+            },
+            {
+              "id": "aa31bb4a-7535-4501-a458-605440b62820",
+              "name": "collection",
+              "value": "={{ $json.collection }}",
+              "type": "string"
+            },
+            {
+              "id": "b6598c14-92e7-4fd1-843f-3d674b35ce44",
+              "name": "s3_key",
+              "value": "={{\"rag\" + \"/\" + $json.collection + \"/\" + $json.doc_id + \"/\" + String($binary.file.fileName || '')\n    .replace(/\\s+/g, '')\n    .replace(/^\\/+/, '')\n}}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        32,
+        384
+      ],
+      "id": "07a78164-2aea-4317-ae72-fbf99d9f19af",
+      "name": "set_file_info"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "import base64\nimport hashlib\n\nresult = []\n\nfor item in _items:\n    b = item.get(\"binary\") or {}\n    f = (b.get(\"file\") or {})\n    data_b64 = (f.get(\"data\") or \"\")\n\n    sha256 = \"\"\n    if isinstance(data_b64, str) and data_b64.strip():\n        try:\n            raw = base64.b64decode(\"\".join(data_b64.split()), validate=False)\n            sha256 = hashlib.sha256(raw).hexdigest()\n        except Exception:\n            sha256 = \"\"\n\n    j = item.get(\"json\") or {}\n    j[\"sha256\"] = sha256\n    result.append({\"json\": j, \"binary\": b})\n\nreturn result\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -176,
+        384
+      ],
+      "id": "6064c33c-9b73-4e08-9d77-611ded62de55",
+      "name": "comute_sha256+extract_to_json"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "import re\nimport uuid\n\nUUID_RE = re.compile(\n    r\"^[0-9a-fA-F]{8}-\"\n    r\"[0-9a-fA-F]{4}-\"\n    r\"[1-5][0-9a-fA-F]{3}-\"\n    r\"[89abAB][0-9a-fA-F]{3}-\"\n    r\"[0-9a-fA-F]{12}$\"\n)\n\nresult = []\n\nfor item in _items:\n    j = item.get(\"json\", {})\n    b = item.get(\"binary\", {})  # Binary vollständig übernehmen\n\n    incoming = str(j.get(\"doc_id\") or \"\").strip()\n\n    # wenn doc_id fehlt oder keine UUID -> neu setzen\n    if (not incoming) or (not UUID_RE.match(incoming)):\n        # falls vorher fälschlich job_id drin war: sichern\n        if incoming and incoming.isdigit() and not j.get(\"external_job_id\"):\n            j[\"external_job_id\"] = incoming\n        j[\"doc_id\"] = str(uuid.uuid4())\n\n    result.append({\"json\": j, \"binary\": b})\n\nreturn result"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        144
+      ],
+      "id": "975700ce-58ca-4789-9e6e-42bc45169117",
+      "name": "validate_job_id_uuid"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "DgLcA5Uihj98abcJ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/DgLcA5Uihj98abcJ",
+          "cachedResultName": "subflow_worker_prozessor"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        800,
+        384
+      ],
+      "id": "9f8f1dfc-3862-435a-93c1-b18989b859ad",
+      "name": "call_subflow_worker_prozessor",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "bucketName": "=your_buket_name",
+        "fileName": "={{$json.s3_key}}",
+        "binaryPropertyName": "file",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.s3",
+      "typeVersion": 1,
+      "position": [
+        224,
+        384
+      ],
+      "id": "07c5e745-8fa1-41e4-9f71-499b25fe1ae2",
+      "name": "persist_s3_put_object",
+      "alwaysOutputData": true,
+      "credentials": {
+        "s3": {
+          "id": "Ia3H1x4stX0G9Asb",
+          "name": "your_credential_S3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8d77977a-b156-4cdb-8ae0-cc3d9cf8553b",
+              "name": "job_id",
+              "value": "={{ $json.job_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        608,
+        384
+      ],
+      "id": "0de192ae-ec87-4d81-a3b9-01c6cafe6fbc",
+      "name": "edit_job_id"
+    },
+    {
+      "parameters": {
+        "content": "## Sticky: Ingest API (`POST /webhook_url`) — 202 Accepted Upload\n\n### Zweck\n- Nimmt ein Dokument (multipart `file`) entgegen, validiert Auth + Dateityp/Größe, berechnet SHA256, legt Datei in S3 ab, schreibt Job in Postgres (`status=queued`) und startet den Worker-Subflow asynchron. Antwortet sofort mit `202 Accepted` + `job_id` + `status_url`.",
+        "height": 272,
+        "width": 496,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -784,
+        128
+      ],
+      "typeVersion": 1,
+      "id": "2133e37f-ade9-4225-a9df-93eb1e023634",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "start_webhook_ingest": {
+      "main": [
+        [
+          {
+            "node": "validate_auth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "validate_filetype": {
+      "main": [
+        [
+          {
+            "node": "normalize_file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ingest_jobs": {
+      "main": [
+        [
+          {
+            "node": "edit_job_id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "validate_auth": {
+      "main": [
+        [
+          {
+            "node": "set_init",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "error_respond_401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "normalize_file": {
+      "main": [
+        [
+          {
+            "node": "comute_sha256+extract_to_json",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "set_init": {
+      "main": [
+        [
+          {
+            "node": "validate_job_id_uuid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "set_file_info": {
+      "main": [
+        [
+          {
+            "node": "persist_s3_put_object",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "comute_sha256+extract_to_json": {
+      "main": [
+        [
+          {
+            "node": "set_file_info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "validate_job_id_uuid": {
+      "main": [
+        [
+          {
+            "node": "validate_filetype",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "call_subflow_worker_prozessor": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "persist_s3_put_object": {
+      "main": [
+        [
+          {
+            "node": "ingest_jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "edit_job_id": {
+      "main": [
+        [
+          {
+            "node": "call_subflow_worker_prozessor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "ea79cd8b-822d-467e-ab5c-bd81fae8d489",
+  "meta": {
+    "instanceId": "d055fcd0bd638bd35e233100e7b90f691272350748a096225e5789ee564bbba1"
+  },
+  "id": "yt1Y1UjYOnRVcrbN",
+  "tags": []
+}

@@ -1,0 +1,112 @@
+# ------------------------------ Python Cache ----------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+
+# -------------------------- Bytecode / Optimization ---------------------------
+*.pyo
+*.pyd
+
+# ---------------------------- Virtual Environments ----------------------------
+.venv/
+venv/
+env/
+ENV/
+
+# ------------------------------ Packaging / Build -----------------------------
+build/
+dist/
+wheels/
+*.egg-info/
+.eggs/
+pip-log.txt
+
+# ---------------------------- Python Tooling ----------------------------------
+.pytest_cache/
+.mypy_cache/
+.pyright/
+.ruff_cache/
+.cache/
+.coverage
+coverage.xml
+htmlcov/
+*.log
+
+# pyenv
+.python-version
+
+# Jupyter (optional)
+.ipynb_checkpoints/
+
+# ------------------------------- OS / Editor ----------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# VS Code
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/launch.json
+*.code-workspace
+
+# JetBrains
+.idea/
+*.iml
+
+# ------------------------ Environment / Secrets Files -------------------------
+.env
+.env.*
+!.env.example
+.envrc
+
+# keys / certs
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+
+# common secret dirs
+secrets/
+**/secrets/
+
+# ------------------------------- Local Data -----------------------------------
+data/
+tmp/
+temp/
+output/
+outputs/
+
+# ------------------------------ Local Databases -------------------------------
+*.sqlite3
+*.sqlite
+*.db
+
+# ------------------------------ Node (optional) -------------------------------
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ------------------------------- Docker (optional) ----------------------------
+docker-compose.override.yml
+
+# ------------------------------- n8n (optional) -------------------------------
+# local n8n state (only if you store it in the repo folder)
+.n8n/
+n8n/.n8n/
+n8n/database.sqlite*
+n8n/config/
+n8n/logs/
+
+# n8n exports keep workflow exports tracked; ignore local backups/exports
+*.backup.json
+*.export.json
+
+# ------------------------------- GUI artifacts --------------------------------
+*.dmg
+*.exe
+*.app
+*.spec
