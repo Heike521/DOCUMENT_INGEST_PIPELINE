@@ -10,9 +10,6 @@ Badges
 ![S3](https://img.shields.io/badge/S3-storage-blue)
 ![Qdrant](https://img.shields.io/badge/Qdrant-vector--db-brightgreen)
 ![Slack](https://img.shields.io/badge/Slack-notify-4A154B)
-
-![Build](https://img.shields.io/badge/GitHub_Actions-Build-placeholder-lightgrey)
-![Coverage](https://img.shields.io/badge/Coverage-placeholder-lightgrey)
 ![License](https://img.shields.io/badge/License-MIT-lightgrey)
 
 ## Workflow Architecture
